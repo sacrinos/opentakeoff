@@ -5,6 +5,8 @@ node_modules/
 # Build output
 web/dist/
 **/dist/
+web/dist-kenya/
+web/kenya/smoke/out/
 
 # Python (optional AI sandbox)
 __pycache__/

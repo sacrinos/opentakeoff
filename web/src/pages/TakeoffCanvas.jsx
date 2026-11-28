@@ -254,6 +254,8 @@ import { applyApprovalCommand, sanitizeApprovals, approvalInk, APPROVAL_R } from
 import { findCutoutParent, subtractCutout, recomposeCutouts, cutRunsAcross } from "../lib/cutout.js";
 import { normalizeAgentReview } from "../lib/reviewState.js";
 import { oneClickEnabled, ONE_CLICK_GATE_MESSAGE, commandBoxEnabled, ocrEnabled } from "../lib/gate.js";
+import { kenyaBridge } from "../kenya/bridge.js";
+import { KENYA, kenyaItems } from "../kenya/flag.js";
 import { computeShapeMetrics, needsMetrics, recalibrateShapes, linearVerticalFt } from "../lib/shapeMetrics.js";
 import { fmtCheckLen, parseLenInput, checkVerdict, M_PER_FT, areaVal, areaUnit, lenVal, lenUnit, calInputToFeet, heightVal, heightUnit, heightInputToFeet, heightStep, dimInputStr, dimLabel, volVal, volUnit } from "../lib/units";
 import * as panelGeom from "../lib/panelGeometry.js";
@@ -700,10 +702,10 @@ export default function TakeoffCanvas() {
   // ONLY: all stored takeoff math stays feet (lib/units contract), so toggling
   // never rewrites a shape, a scale, or a coverage rate. Browser default via
   // localStorage; a project that saved a units field overrides on hydrate.
-  const [units, setUnits] = useState(() => { return language === "ru" ? "metric" : "imperial"; });
+  const [units, setUnits] = useState(() => { return KENYA || language === "ru" ? "metric" : "imperial"; });
   const [showImperialScales, setShowImperialScales] = useState(false);
   const unitsLanguageRef = useRef(language);
-  useEffect(() => { if (unitsLanguageRef.current !== language) { setUnits(language === "ru" ? "metric" : "imperial"); unitsLanguageRef.current = language; } }, [language]);
+  useEffect(() => { if (unitsLanguageRef.current !== language) { setUnits(KENYA || language === "ru" ? "metric" : "imperial"); unitsLanguageRef.current = language; } }, [language]);
   useEffect(() => { try { localStorage.setItem("opentakeoff_units", units); } catch { /* private mode */ } }, [units]);
   const [check, setCheck] = useState([]);             // Check tool: 0–2 stage-px points along a printed dimension
   const [checkStated, setCheckStated] = useState(""); // what the drawing says that dimension is
@@ -2377,7 +2379,7 @@ export default function TakeoffCanvas() {
     const { conditions: conds, repaired: multRepaired } = repairConditionMultipliers(sanitizeConditionAttrs(a.conditions || []));   // strips corrupt attrs values so every reader can trust them (the client_info precedent)
     if (multRepaired.length) setCommitMsg(describeMultiplierRepair(multRepaired));
     if (conds.length) { setConditions(conds); setActiveCond(conds[0].id); }
-    else { const seeded = seedConditions(templatesRef.current); setConditions(seeded); setActiveCond(seeded[0].id); }   // library templates first, flooring defaults as fallback
+    else { const seeded = KENYA ? seedConditions([]).slice(0, 1).map((c) => ({ ...c, finish_tag: "Layer 1" })) : seedConditions(templatesRef.current); setConditions(seeded); setActiveCond(seeded[0].id); }   // library templates first, flooring defaults as fallback
     // palette holds condition ids — de-dupe (a hand-edited/older payload could
     // repeat one, which would collide React keys and double-map a hotkey), drop
     // any that don't resolve in the loaded set, and cap defensively; a seeded
@@ -2483,7 +2485,7 @@ export default function TakeoffCanvas() {
     setScaleUnconfirmed(unconf);
     // display units ride the payload (additive) — a metric project opens metric
     // on any machine; payloads without the field keep this browser's toggle
-    if (a.units === "metric" || a.units === "imperial") setUnits(language === "ru" ? "metric" : a.units);
+    if (a.units === "metric" || a.units === "imperial") setUnits(KENYA || language === "ru" ? "metric" : a.units);
   };
   useEffect(() => {
     let off = false;
@@ -6301,6 +6303,7 @@ export default function TakeoffCanvas() {
     const toBase = factorFor(pa.key);
     rescaleSheet(pa.key, (feet / px) * toBase); // per page — remembered for this sheet
     setScaleSources((s) => ({ ...s, [pa.key]: "calibrated" }));
+    kenyaBridge.onCalibrated?.(pa.key, feet);
     showScaleGuide(pa.key, (feet / px) * toBase, "calibrated");
     setCalib([]); setPendingLen("");
   }
@@ -6317,6 +6320,7 @@ export default function TakeoffCanvas() {
     const toBase = factorFor(pa.key);
     rescaleSheet(pa.key, (feet / px) * toBase);
     setScaleSources((s) => ({ ...s, [pa.key]: "calibrated" }));
+    kenyaBridge.onCalibrated?.(pa.key, feet);
     showScaleGuide(pa.key, (feet / px) * toBase, "calibrated");
     setCheck([]); setCheckStated("");
   }
@@ -7446,6 +7450,7 @@ export default function TakeoffCanvas() {
         dark: darkMode, units, sheets: sheetMeta, shapes, markups: exportMarkups, approvals, rfis, conditions,
         getPage: pages.getPage,
         loadPdfData: (file) => store.loadPdfData(file),
+        coverNotes: kenyaBridge.markedSetNotes?.() || [],
       }).finally(pages.release);
       downloadBytes(filename, bytes);
       setCommitMsg(uiText(`Marked set downloaded — ${filename}${skipped ? ` — ${skipped}` : ""}`));
@@ -8594,6 +8599,8 @@ export default function TakeoffCanvas() {
     setConditions((prev) => [...prev, c]);
     return c;
   }
+  // Kenya mode adds a layer from a preset through the same mint the + button uses.
+  kenyaBridge.mintCondition = mintCondition;
   function addCondition() {
     const tag = (window.prompt(uiText("Finish tag for this condition (e.g. LVT-1):")) || "").trim();
     if (!tag) return;
@@ -10917,7 +10924,7 @@ export default function TakeoffCanvas() {
     return { key, label: tabLabel(key), file: sheet.name, count: workspaceShapeCounts.get(key) || 0, level: sheetLevels[key] || "" };
   }));
   const workspaceDockHandle = (dock, label) => workspaceLayout && <DockHandle dock={dock} label={label} locked={workspaceArrangement.locked} onDrag={setWorkspaceDragging} onMove={workspacePrefs.move} />;
-  const workspaceActions = [
+  const workspaceActions = kenyaItems([
     ...measureTools.filter((t) => t.id !== "oneclick" || oneClickEnabled()).concat(cutTools).map((t) => ({ id: `tool-${t.id}`, label: t.label, shortcut: t.shortcut, group: tr("Measuring tools"), run: () => { setView("canvas"); setTool(t.id); } })),
     { id: "select", label: tr("Select and edit a measurement"), group: tr("Tools"), shortcut: "V", run: () => setTool("select") },
     { id: "zone", label: tr("Zone check — what's inside a traced region"), group: tr("Tools"), run: () => { setView("canvas"); setTool("zone"); } },
@@ -10942,7 +10949,7 @@ export default function TakeoffCanvas() {
     ...scaleItems.filter((item) => item.onSelect).map((item) => ({ ...item, id: `scale-${item.id}`, group: tr("Scale"), run: item.onSelect })),
     ...sheetMenuItems.filter((item) => item.onSelect).map((item) => ({ ...item, id: `file-${item.id}`, group: tr("Plans and files"), run: item.onSelect })),
     ...workspaceSheets.map((sheet) => ({ id: `sheet-${sheet.key}`, label: sheet.label, group: sheet.file, run: () => openSheets([sheet.key], false) })),
-  ];
+  ]);
 
   // ?hatchqa — density-tuning wall: every pattern at three scales in two palette
   // colors, real components, dark-aware. Unreachable from the UI; kept for retunes.
@@ -12183,7 +12190,7 @@ export default function TakeoffCanvas() {
         {workspaceLayout && !focusMode && view === "canvas" && !showReport && <CanvasSideTabs
           conditionsOpen={condDockOpen && !fullTableOpen} conditionCount={conditions.length}
           onConditions={() => { if (fullTableOpen) { setFullTableOpen(false); setCondDockOpen(true); } else setCondDockOpen((v) => !v); }}
-          assistantOpen={assistantOpen} onAssistant={() => (assistantOpen ? setAssistantOpen(false) : openAssistant())} working={agentRunning} />}
+          assistantOpen={assistantOpen} onAssistant={KENYA ? null : () => (assistantOpen ? setAssistantOpen(false) : openAssistant())} working={agentRunning} />}
         <DropZoneOverlay zone={dragZone} />
        </div>
   );
@@ -12224,16 +12231,16 @@ export default function TakeoffCanvas() {
         onSheets={() => setWorkspaceNavigationOpen((v) => !v)} sheetsOpen={workspaceNavigationOpen}
         onOpenPlans={() => fileInputRef.current?.click()}
         onCollapse={toggleFocusMode} onLayout={() => setWorkspaceLayoutOpen(true)}
-        helpItems={[
+        helpItems={kenyaItems([
           { id: "tour", label: tr("Guided first takeoff"), onSelect: startTour },
           { id: "guide", label: tr("How OpenTakeoff works"), shortcut: "?", onSelect: () => setGuideOpen(true) },
           { id: "assistant", label: tr("Assistant — talk to your own AI here"), onSelect: openAssistant },
           { id: "connect-ai", label: tr("Connect your AI"), onSelect: () => setConnectOpen(true) },
-        ]} />}
+        ])} />}
       {!focusMode && workspaceLayout && (() => {
         const kept = shapes.filter((sh) => sh.origin?.reviewed !== false).length;
         const pendingN = shapes.filter((sh) => sh.origin?.reviewed === false).length;
-        const moreItems = [
+        const moreItems = kenyaItems([
           { section: tr("Plans") },
           { id: "open-plans", icon: "plus", label: tr("Open plans…"), onSelect: () => fileInputRef.current?.click() },
           // the sheet switcher already lists pages and files; keep the set operations and file moves
@@ -12265,7 +12272,7 @@ export default function TakeoffCanvas() {
           { id: "controls", label: tr(workspaceControlsOpen ? "Hide classic toolbar" : "Classic toolbar"), checked: workspaceControlsOpen, onSelect: () => setWorkspaceControlsOpen((v) => !v) },
           { id: "classic", label: tr("Classic layout"), onSelect: () => workspacePrefs.setEnabled(false) },
           ...(cloudMode ? [{ id: "closeproj", label: tr("Close project"), onSelect: closeProject }] : []),
-        ];
+        ]);
         return <PremiumTopBar
           title={projectName || active}
           subtitle={uiText(pendingN ? `${pendingN} to review · ${kept} kept` : kept ? `${kept} shape${kept === 1 ? "" : "s"} kept` : "Nothing kept yet")}
@@ -12273,9 +12280,9 @@ export default function TakeoffCanvas() {
           sheets={workspaceSheets} current={treeCurrent} onSheet={(key) => openSheets([key], false)} onMenuDepth={onMenuDepth}
           scaleMenu={<ToolMenu title={scaleTitle} onOpenChange={onScaleMenuDepth} face={<span data-tour="scale" style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><Icon name="scaleRule" size={16} />{uiText(scaleFace)}</span>} faceStyle={{ fontFamily: "var(--f-body)", fontSize: 13.5, fontWeight: 500, ...scaleFaceStyle }} menuStyle={{ minWidth: 250 }} items={scaleItems} />}
           action={finishOk && <button type="button" className="cd-btn" style={{ flex: "0 0 auto", marginLeft: 6 }} onClick={finishShape}>{tr("Finish")} ({poly.length})</button>}
-          onList={() => setShowReport(true)} total={estTotal} onEstimate={openEstimate}
+          onList={() => setShowReport(true)} total={estTotal} onEstimate={KENYA ? null : openEstimate}
           moreItems={moreItems}
-          onBell={() => setAgentOpen((v) => !v)} pending={pendingN} languageControl={<LanguageSwitcher />} />;
+          onBell={() => setAgentOpen((v) => !v)} pending={pendingN} languageControl={KENYA ? null : <LanguageSwitcher />} />;
       })()}
       {workspaceLayout && !workspaceArrangement.readout && selShape?.measure_role === "surface_area" && <div className="calm-property-editor"><label>{tr("Selected wall height")} <input aria-label={tr("Selected wall height")} type="number" min="0" step={heightStep(units)} value={shapeHDraft ?? dimInputStr(selShape.height_ft, units, "height")} onChange={(e) => { setShapeHDraft(e.target.value); setShapeHeight(e.target.value); }} onBlur={() => { if (shapeHDraft != null) setShapeHeight(shapeHDraft); setShapeHDraft(null); }} /></label><span>{uiText(heightUnit(units))} → {uiText(fa(selShape.computed?.area_sf || 0))}</span><button type="button" onClick={clearShapeHeight}>{tr("Use condition height")}</button></div>}
       {workspaceLayout && !workspaceArrangement.readout && selShape && (selShape.measure_role || "floor_area") === "floor_area" && isCeilingCondition(condById[selShape.condition_id]) && <div className="calm-property-editor"><label>Selected ceiling AFF <input name="shape-ceiling-ft" aria-label="Selected ceiling height" type="number" min="0" step={heightStep(units)} value={selShape.ceiling_ft != null ? dimInputStr(selShape.ceiling_ft, units, "height") : ""} placeholder={condById[selShape.condition_id]?.ceiling_ft ? dimInputStr(condById[selShape.condition_id].ceiling_ft, units, "height") : "condition"} onChange={(e) => setShapeCeiling(e.target.value)} /></label><span>{heightUnit(units)} · 3D only (a soffit) · blank = the condition</span></div>}
@@ -12442,14 +12449,14 @@ export default function TakeoffCanvas() {
             <div style={{ flex: 1 }} />
           </div>
           <span data-topbar-pinned style={{ display: "inline-flex", alignItems: "center", gap: 7, flexShrink: 0, paddingTop: 16 }}>
-        {!workspaceLayout && <LanguageSwitcher />}
+        {!workspaceLayout && !KENYA && <LanguageSwitcher />}
         {cluster(`${tr("Scale")} — ${labelFor(focusPanel)}`,
               <>
-                <button onClick={() => setUnits((u) => (u === "metric" ? "imperial" : "metric"))}
+                {!KENYA && <button onClick={() => setUnits((u) => (u === "metric" ? "imperial" : "metric"))}
               title={uiText(units === "metric" ? "Metric display (m² / m) — click for imperial. Calibrate in meters; 1:50-style scales in the list. Display only — stored takeoffs never change." : "Imperial display (SF / LF) — click for metric (m² / m, calibrate in meters, 1:50-style scales). Display only — stored takeoffs never change.")}
                   style={{ padding: "6px 10px", border: `1px solid ${units === "metric" ? "var(--cobalt)" : "var(--ink-faint)"}`, background: units === "metric" ? "var(--cobalt)" : "transparent", color: units === "metric" ? "var(--paper-bright)" : "var(--ink)", cursor: "pointer", fontWeight: 700, fontFamily: "var(--f-mono)", fontSize: 11, lineHeight: 1 }}>
               {uiText(units === "metric" ? tr("m") : tr("ft"))}
-                </button>
+                </button>}
                 <ToolMenu
               title={uiText(scaleTitle)}
                   onOpenChange={onScaleMenuDepth}
@@ -12465,8 +12472,8 @@ export default function TakeoffCanvas() {
               style={{ minHeight: "var(--ctl-m)", padding: "var(--sp-1) var(--sp-3)", border: "1px solid var(--cobalt)", background: agentOpen ? "var(--cobalt)" : "transparent", color: agentOpen ? "var(--accent-contrast)" : "var(--cobalt)", cursor: "pointer", fontSize: "var(--fs-s)", fontWeight: 600 }}>
           <ScanStar size={12} working={agentRunning} style={{ marginRight: 6, marginTop: -2 }} />{tr("Work")}{uiText(agentRunning ? " · Working" : shapes.some((s) => s.origin?.reviewed === false) ? ` · ${shapes.filter((s) => s.origin?.reviewed === false).length}` : "")}
             </button>
-        <button onClick={openEstimate} disabled={!conditions.length} title={uiText("Price the takeoff — material and labor per unit, markups, Excel.")}
-          style={{ padding: "8px 14px", border: "1px solid var(--ink)", background: "transparent", color: conditions.length ? "var(--ink)" : "var(--text-faint)", cursor: conditions.length ? "pointer" : "default", fontWeight: 700, fontFamily: "var(--f-mono)", fontSize: 11, letterSpacing: "0.12em", textTransform: "uppercase" }}>{tr("Estimate")}</button>
+        {!KENYA && <button onClick={openEstimate} disabled={!conditions.length} title={uiText("Price the takeoff — material and labor per unit, markups, Excel.")}
+          style={{ padding: "8px 14px", border: "1px solid var(--ink)", background: "transparent", color: conditions.length ? "var(--ink)" : "var(--text-faint)", cursor: conditions.length ? "pointer" : "default", fontWeight: 700, fontFamily: "var(--f-mono)", fontSize: 11, letterSpacing: "0.12em", textTransform: "uppercase" }}>{tr("Estimate")}</button>}
         <button data-tour="report" onClick={() => setShowReport(true)} disabled={!conditions.length} title={uiText("Open the takeoff report — per-condition breakdown with waste, plus CSV / JSON export.")}
           style={{ padding: "8px 14px", border: "none", background: conditions.length ? "var(--ink)" : "var(--text-faint)", color: "var(--paper-bright)", cursor: conditions.length ? "pointer" : "default", fontWeight: 700, fontFamily: "var(--f-mono)", fontSize: 11, letterSpacing: "0.12em", textTransform: "uppercase" }}>{tr("Report")}</button>
             {/* ⋯ overflow — rarely-used project controls, so the row never wraps
@@ -12475,7 +12482,7 @@ export default function TakeoffCanvas() {
           title={tr("More — guide, appearance, schedule import, project moves")}
               onOpenChange={onMenuDepth}
               face={<span style={{ fontWeight: 700, letterSpacing: "0.08em" }}>⋯</span>}
-              items={[
+              items={kenyaItems([
                 { id: "workspace-preview", label: workspaceLayout ? "Classic layout" : "Premium layout — compact controls", onSelect: () => workspacePrefs.setEnabled(!workspaceLayout) },
                 { id: "guide", label: tr("How OpenTakeoff works"), shortcut: "?", onSelect: () => setGuideOpen(true) },
                 { id: "tour", label: tr("Guided first takeoff"), onSelect: startTour },
@@ -12493,7 +12500,7 @@ export default function TakeoffCanvas() {
                   "divider",
               { id: "browse", label: tr("Browse team projects"), onSelect: () => navigate("/projects") },
                 ] : []),
-              ]}
+              ])}
             />
             <PresenceChip bridge={store.syncBridge} />
         <AccountChip note={cloudMode ? tr("Synced to Google Drive") : tr("Local workspace")} onOpenChange={onMenuDepth} />
@@ -13367,8 +13374,8 @@ export default function TakeoffCanvas() {
       {(view === "gallery" || view === "picker") && (
         <PlanNavigator
           nameGen={namerGen} onSheetText={offerSheetText}
-          onStartTour={() => { startTour(); loadSampleForTour(); }}
-          onConnect={() => setConnectOpen(true)}
+          onStartTour={KENYA ? undefined : () => { startTour(); loadSampleForTour(); }}
+          onConnect={KENYA ? undefined : () => setConnectOpen(true)}
           canClose={openTabs.length > 0}
           onExit={() => setView("canvas")}
           initialMode={view === "picker" ? "browse" : "plan"}

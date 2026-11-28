@@ -24,6 +24,10 @@ permissions:
 
 jobs:
   publish:
+    # This workflow publishes Kentucky AI's npm package, MCP registry entry and
+    # GitHub release. It runs only in their repository. In a fork (ours is
+    # sacrinos/opentakeoff) it is skipped, on a tag push and on a manual run.
+    if: github.repository == 'Kentucky-ai/opentakeoff'
     runs-on: ubuntu-latest
     environment: release # OIDC trust boundary for npm trusted publishing — no required reviewer (removed 2026-07-22)
     defaults:

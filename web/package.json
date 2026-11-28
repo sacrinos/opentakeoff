@@ -8,6 +8,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:kenya": "vite build --mode kenya && node kenya/checkBuild.mjs",
+    "check:kenya": "node kenya/checkBuild.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test --test-timeout=20000 test/*.test.ts",

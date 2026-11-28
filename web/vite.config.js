@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
+import { kenyaBuild } from "./kenya/vitePlugin.mjs";
 
 // The one source of truth for the app version — package.json — inlined as
 // __APP_VERSION__ so contributions can carry generator_version without a
@@ -16,9 +17,18 @@ const pkg = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), 
 // The `/ai` proxy is OPTIONAL — it only matters if you run the bring-your-own-
 // model AI sandbox in `../server` (see server/README.md). Without it, the app
 // works fully; the AI hooks just stay dormant.
-export default defineConfig({
-  plugins: [react()],
-  define: { __APP_VERSION__: JSON.stringify(pkg.version) },
+// `vite build --mode kenya` is the Ujenzibora build (kenya/vitePlugin.mjs):
+// served at /takeoff/ beside the Ujenzibora app, with the AI, Contribute,
+// Google and Microsoft code swapped out. Every other mode is unchanged.
+export default defineConfig(({ mode }) => {
+  const kenya = mode === "kenya";
+  const env = kenya ? loadEnv(mode, process.cwd(), "VITE_") : {};
+  const base = kenya ? "/takeoff/" : "/";
+  return {
+  base,
+  plugins: [kenyaBuild({ enabled: kenya, base, supabaseUrl: env.VITE_SUPABASE_URL, outDir: kenya ? "dist-kenya" : "dist" }), react()],
+  // The Kenya build has no on-device OCR: gate.js reads this and reports it off.
+  define: { __APP_VERSION__: JSON.stringify(pkg.version), ...(kenya ? { "import.meta.env.VITE_OCR": JSON.stringify("off") } : {}) },
   // On-device OCR (#469): ppu-paddle-ocr imports the bare `onnxruntime-web`,
   // which would bundle ORT's default (jsep) build and ship a second ~24 MB
   // wasm. Point it at the webgpu entry voice already uses, so both share the
@@ -46,7 +56,8 @@ export default defineConfig({
     },
   },
   build: {
-    outDir: "dist",
+    outDir: kenya ? "dist-kenya" : "dist",
     emptyOutDir: true,
   },
+  };
 });

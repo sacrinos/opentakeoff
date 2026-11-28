@@ -75,7 +75,7 @@ export function PremiumTopBar({ title, subtitle, onBack, onGallery, sheets, curr
       <div className="pc-top-right">
         <span className="pc-pill">
           <button type="button" onClick={onList} title={uiText("Quantities report")} aria-label={uiText("Quantities report")} data-tour="report"><Icon name="list" size={17} /></button>
-          <button type="button" onClick={onEstimate} title={uiText("Estimate: price the takeoff")} className="pc-money">{money}</button>
+          {onEstimate && <button type="button" onClick={onEstimate} title={uiText("Estimate: price the takeoff")} className="pc-money">{money}</button>}
         </span>
         {languageControl}
         <span className="pc-more"><ToolMenu title={uiText("Everything else")} onOpenChange={onMenuDepth} items={moreItems} menuStyle={{ minWidth: 260, borderRadius: 10, border: "1px solid var(--ink-faint)" }}
@@ -220,10 +220,10 @@ export function CanvasSideTabs({ conditionsOpen, conditionCount, onConditions, a
         <span className="pc-sidetab-ico"><Icon name="list" size={20} />{conditionCount > 0 && <span className="pc-badge">{conditionCount}</span>}</span>
         <span>{uiText("Conditions")}</span>
       </button>
-      <button type="button" role="tab" aria-selected={!!assistantOpen} onClick={onAssistant} title={uiText("Assistant: talk to your own AI here")}>
+      {onAssistant && <button type="button" role="tab" aria-selected={!!assistantOpen} onClick={onAssistant} title={uiText("Assistant: talk to your own AI here")}>
         <span className="pc-sidetab-ico"><ScanStar size={20} working={working} /></span>
         <span>{uiText("Assistant")}</span>
-      </button>
+      </button>}
     </div>
   );
 }
