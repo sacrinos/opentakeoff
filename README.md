@@ -1,3 +1,6 @@
+> [!NOTE]
+> **This is Ujenzibora's fork (`sacrinos/opentakeoff`), pinned to upstream commit `38499b2`.** It does not follow upstream after that commit. It adds one extra build, for Ujenzibora's quantity surveyors: see [docs/UJENZIBORA.md](docs/UJENZIBORA.md). Everything below is upstream's own README, unchanged.
+
 > [!IMPORTANT]
 > **OpenTakeoff moves to a new, more accurate format on December 1, 2026.** This version is being retired. Your projects import, and takeoff stays free and open source. [Read the upgrade notice](UPGRADE.md) · [Create your login](https://kentucky-ai.com)
 

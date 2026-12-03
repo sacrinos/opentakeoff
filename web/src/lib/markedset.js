@@ -237,7 +237,7 @@ function invertPixels(cv) {
   ctx.restore();
 }
 
-export async function buildMarkedSetPdf({ projectName, dark, sheets, shapes, markups, approvals = [], rfis: rfisIn = [], conditions, getPage, loadPdfData, company, clientInfo, credit = null, provenance = null, coverTitle = "Marked Set", units = "imperial", language = getLanguage(), fontBytes = /** @type {Uint8Array | null} */ (null), boldBytes = /** @type {Uint8Array | null} */ (null) }) {
+export async function buildMarkedSetPdf({ projectName, dark, sheets, shapes, markups, approvals = [], rfis: rfisIn = [], conditions, getPage, loadPdfData, company, clientInfo, credit = null, provenance = null, coverNotes = /** @type {string[]} */ ([]), coverTitle = "Marked Set", units = "imperial", language = getLanguage(), fontBytes = /** @type {Uint8Array | null} */ (null), boldBytes = /** @type {Uint8Array | null} */ (null) }) {
   const russian = language === "ru";
   const t = (value) => localizeText(value, language);
   // a withdrawn RFI is a tombstone (rfi.js liveRfis): its number stays
@@ -291,7 +291,8 @@ export async function buildMarkedSetPdf({ projectName, dark, sheets, shapes, mar
     const { default: fontkit } = await import("@pdf-lib/fontkit");
     doc.registerFontkit(fontkit);
     const loadFont = async (name) => {
-      const response = await fetch("/fonts/" + name);
+      // BASE_URL is "/" in the default build, so this is the same request there.
+      const response = await fetch((import.meta.env?.BASE_URL || "/") + "fonts/" + name);
       if (!response.ok) throw new Error(t("Could not load the PDF font."));
       return new Uint8Array(await response.arrayBuffer());
     };
@@ -398,6 +399,15 @@ export async function buildMarkedSetPdf({ projectName, dark, sheets, shapes, mar
     // (schedule-resolved / agent-asserted / withheld) — drawn only when the
     // caller states it, so canvas output stays byte-identical without it
     if (provenance) { metaY -= 12; draw(provenance, { x: 52, y: metaY, size: 9.5, font, color: muted }); }
+    // extra cover lines a host states (a take-off's version, reviewer and
+    // per-sheet scales) — same convention: none given, nothing drawn, and the
+    // cover is byte-identical. Capped so the legend below keeps its room.
+    for (const note of (Array.isArray(coverNotes) ? coverNotes : []).slice(0, 12)) {
+      const line = encode(String(note || "").slice(0, 110));
+      if (!line.trim()) continue;
+      metaY -= 12;
+      draw(line, { x: 52, y: metaY, size: 9.5, font, color: muted });
+    }
     // approval-seal tally — the ink/pencil split for the whole exported set:
     // how much a human APPROVED vs what an agent merely marked. Drawn only
     // when seals exist (the provenance-line convention), so a seal-free

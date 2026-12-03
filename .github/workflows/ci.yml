@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, ujenzibora]
   pull_request:
 
 # least-privilege token: every job only checks out and reads. id-token lets
@@ -76,6 +76,30 @@ jobs:
       # One ORT wasm in dist, no OpenCV or @napi-rs/canvas code, and a staged
       # manifest that matches the wasm actually shipped (#469).
       - run: node scripts/check-ocr-dist.mjs
+
+  # The Ujenzibora build (web/kenya/vitePlugin.mjs). It must build, and its
+  # output must hold no AI key name, no Contribute path, no Google or Microsoft
+  # sign-in, no model runtime, and headers that reach one Supabase host only.
+  # The address below is a placeholder: the real one comes from the host's
+  # build environment and is never in this repository.
+  kenya:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run build:kenya
+        env:
+          VITE_SUPABASE_URL: https://example-project.supabase.co
+          VITE_SUPABASE_ANON_KEY: placeholder-public-anon-key
 
   mcp:
     runs-on: ${{ matrix.os }}

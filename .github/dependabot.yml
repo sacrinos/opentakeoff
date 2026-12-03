@@ -1,0 +1,14 @@
+# This fork is pinned to upstream commit 38499b2 and no longer follows
+# upstream, which retires this version on 1 December 2026. Security fixes are
+# ours from here on, so dependency updates are raised as pull requests.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
